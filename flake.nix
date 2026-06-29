@@ -26,6 +26,7 @@
             packages = [
               pkgs."docker-client"
               pkgs."docker-credential-helpers"
+              pkgs.jq
             ];
           };
         });

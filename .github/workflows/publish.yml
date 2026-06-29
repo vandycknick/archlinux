@@ -18,6 +18,16 @@ env:
   IMAGE: ghcr.io/vandycknick/archlinux
 
 jobs:
+  meta:
+    name: Generate image tags
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Generate timestamp version
+        id: version
+        run: echo "version=$(date -u +'%Y%m%d.%H%M%S')" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
@@ -27,12 +37,10 @@ jobs:
         include:
           - platform: linux/amd64
             runner: ubuntu-24.04
-            tag: latest-amd64
-            cache-scope: amd64
+            arch: amd64
           - platform: linux/arm64
             runner: ubuntu-24.04-arm
-            tag: latest-arm64
-            cache-scope: arm64
+            arch: arm64
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -47,22 +55,31 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push
-        uses: docker/build-push-action@v7
+      - name: Build and push digest
+        run: |
+          make build \
+            OUTPUT=registry \
+            PLATFORM=${{ matrix.platform }} \
+            DIGEST_DIR=/tmp/digests
+
+      - name: Upload digest
+        uses: actions/upload-artifact@v4
         with:
-          context: .
-          file: Containerfile
-          platforms: ${{ matrix.platform }}
-          push: true
-          tags: ${{ env.IMAGE }}:${{ matrix.tag }}
-          cache-from: type=gha,scope=${{ matrix.cache-scope }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.cache-scope }}
+          name: digest-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
 
   publish:
-    name: Publish latest manifest
+    name: Publish manifest
     runs-on: ubuntu-24.04
-    needs: build
+    needs:
+      - meta
+      - build
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
       - name: Set up Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -73,12 +90,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Create latest manifest
-        run: |
-          docker buildx imagetools create \
-            --tag "${IMAGE}:latest" \
-            "${IMAGE}:latest-amd64" \
-            "${IMAGE}:latest-arm64"
+      - name: Download digests
+        uses: actions/download-artifact@v4
+        with:
+          path: /tmp/digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - name: Create versioned and latest manifests
+        run: make publish VERSION=${{ needs.meta.outputs.version }} DIGEST_DIR=/tmp/digests
+
+      - name: Inspect versioned manifest
+        run: docker buildx imagetools inspect "${IMAGE}:${VERSION}"
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
 
       - name: Inspect latest manifest
         run: docker buildx imagetools inspect "${IMAGE}:latest"
