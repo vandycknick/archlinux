@@ -57,12 +57,14 @@ ARG TARGETARCH
 WORKDIR /archlinux
 
 COPY pacstrap-docker /archlinux/pacstrap-docker
+COPY pacman-container.conf /archlinux/pacman-container.conf
 
 RUN chmod +x /archlinux/pacstrap-docker
 
 RUN mkdir -p /archlinux/rootfs
 
-RUN set -eux; \
+RUN --mount=type=cache,sharing=locked,target=/var/cache/pacman/pkg \
+    set -eux; \
     case "${TARGETARCH}" in \
       amd64) \
         keyring_package="archlinux-keyring"; \
@@ -78,6 +80,7 @@ RUN set -eux; \
         ;; \
     esac; \
     PACMAN_KEYRING_NAME="${keyring_name}" \
+      PACMAN_EXTRA_CONFIG=/archlinux/pacman-container.conf \
       /archlinux/pacstrap-docker /archlinux/rootfs \
         "${keyring_package}" \
         bash \
@@ -93,38 +96,28 @@ RUN set -eux; \
       printf '%s\n' 'Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch' > /archlinux/rootfs/etc/pacman.d/mirrorlist; \
     fi
 
-# Remove sync DBs. They go stale quickly and are cheap to refresh.
-RUN rm -rf /archlinux/rootfs/var/lib/pacman/sync/*
-
-# Do not leak the temporary rootfs pacman local private key.
-RUN rm -rf /archlinux/rootfs/etc/pacman.d/gnupg/private-keys-v1.d/* || true
+# Materialize package users, then remove state that should not be distributed.
+RUN set -eux; \
+    systemd-sysusers --root=/archlinux/rootfs; \
+    rm -rf \
+      /archlinux/rootfs/etc/pacman.d/gnupg/openpgp-revocs.d/* \
+      /archlinux/rootfs/etc/pacman.d/gnupg/private-keys-v1.d/* \
+      /archlinux/rootfs/root/* \
+      /archlinux/rootfs/tmp/* \
+      /archlinux/rootfs/var/cache/pacman/pkg/* \
+      /archlinux/rootfs/var/lib/pacman/sync/* \
+      /archlinux/rootfs/var/tmp/*; \
+    rm -f \
+      /archlinux/rootfs/etc/machine-id \
+      /archlinux/rootfs/var/log/pacman.log
 
 FROM scratch
 
-ARG TARGETARCH
-
 COPY --from=builder /archlinux/rootfs/ /
 
-ENV LANG=en_US.UTF-8
+ENV LANG=C.UTF-8
 
-RUN set -eux; \
-    if ! getent group alpm >/dev/null; then \
-      printf '%s\n' 'alpm:x:970:' >> /etc/group; \
-    fi; \
-    if ! getent passwd alpm >/dev/null; then \
-      printf '%s\n' 'alpm:x:970:970:Arch Linux Package Management:/:/usr/bin/nologin' >> /etc/passwd; \
-    fi
-
-RUN trust extract-compat && locale-gen
-
-RUN set -eux; \
-    case "${TARGETARCH}" in \
-      amd64) keyring_name="archlinux" ;; \
-      arm64) keyring_name="archlinuxarm" ;; \
-      *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
-    esac; \
-    pacman-key --init; \
-    pacman-key --populate "${keyring_name}"; \
-    rm -rf /etc/pacman.d/gnupg/private-keys-v1.d/*
+# Package hooks may not execute correctly during cross-architecture installation.
+RUN trust extract-compat && ldconfig
 
 CMD ["/usr/bin/bash"]

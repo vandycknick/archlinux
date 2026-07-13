@@ -11,6 +11,7 @@ shift
 
 packages=("${@:-base}")
 keyring_name="${PACMAN_KEYRING_NAME:-archlinux}"
+extra_config="${PACMAN_EXTRA_CONFIG:-}"
 
 if [[ $EUID -ne 0 ]]; then
   echo "this script must be run as root" >&2
@@ -39,6 +40,14 @@ trap cleanup EXIT
 cp /etc/pacman.conf "$tmpconf"
 sed -i 's/^DownloadUser/#&/' "$tmpconf"
 
+if [[ -n $extra_config ]]; then
+  if [[ ! -r $extra_config ]]; then
+    echo "pacman config is not readable: $extra_config" >&2
+    exit 1
+  fi
+  cat "$extra_config" >> "$tmpconf"
+fi
+
 pacman-key \
   --gpgdir "$newroot/etc/pacman.d/gnupg" \
   --init
@@ -53,3 +62,7 @@ pacman \
   --gpgdir "$newroot/etc/pacman.d/gnupg" \
   -r "$newroot" \
   -Sy --noconfirm "${packages[@]}"
+
+if [[ -n $extra_config ]]; then
+  cat "$extra_config" >> "$newroot/etc/pacman.conf"
+fi
