@@ -58,11 +58,7 @@ pacman-key \
 
 pacman \
   --config "$tmpconf" \
-  --disable-sandbox \
+  --disable-sandbox-filesystem \
   --gpgdir "$newroot/etc/pacman.d/gnupg" \
   -r "$newroot" \
   -Sy --noconfirm "${packages[@]}"
-
-if [[ -n $extra_config ]]; then
-  cat "$extra_config" >> "$newroot/etc/pacman.conf"
-fi

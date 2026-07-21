@@ -4,12 +4,20 @@ This repository builds an Arch Linux container image for `linux/amd64` and
 `linux/arm64`.
 
 The image remains fully pacman-capable, but omits documentation, manual pages,
-non-English locales, and other non-runtime package payloads using pacman's
-`NoExtract` configuration. It uses the built-in `C.UTF-8` locale.
+non-English locales, and other non-runtime package payloads by applying
+pacman's `NoExtract` rules while assembling the root filesystem. The shipped
+`/etc/pacman.conf` remains Arch's package-provided configuration, including its
+normal download user and sandbox settings. The built-in `C.UTF-8` locale
+remains available.
 
 The systemd package is present because it is a direct dependency of pacman on
 both Arch Linux and Arch Linux ARM. It is not used as the container init system;
 the default command is Bash.
+
+The image is intentionally left unconfigured for use as a generic root
+filesystem. It does not ship `/etc/machine-id`, `/etc/locale.conf`, or
+`/etc/localtime`. VM launchers that require unattended first boot should supply
+that policy at launch time.
 
 ## Development Shell
 

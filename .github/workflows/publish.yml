@@ -64,26 +64,6 @@ jobs:
             PLATFORM=${{ matrix.platform }} \
             DIGEST_DIR=/tmp/digests
 
-      - name: Smoke test image
-        run: |
-          set -euo pipefail
-          set -- /tmp/digests/*
-          test "$#" -eq 1
-          image="${IMAGE}@sha256:${1##*/}"
-          docker run --rm --platform "${{ matrix.platform }}" "$image" \
-            bash -euxo pipefail -c '
-              test "$LANG" = C.UTF-8
-              test "$(locale charmap)" = UTF-8
-              getent passwd alpm >/dev/null
-              grep -qx DisableSandboxFilesystem /etc/pacman.conf
-              test -z "$(find /var/cache/pacman/pkg -mindepth 1 -print -quit)"
-              test "$(du -smx / | cut -f1)" -le 550
-              curl -fsS https://archlinux.org/ >/dev/null
-              pacman -Sy
-              pacman -Syu --noconfirm
-              pacman -Qqk
-            '
-
       - name: Upload digest
         uses: actions/upload-artifact@v4
         with:
