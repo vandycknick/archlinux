@@ -107,8 +107,8 @@ RUN set -eux; \
       /archlinux/rootfs/var/cache/pacman/pkg/* \
       /archlinux/rootfs/var/lib/pacman/sync/* \
       /archlinux/rootfs/var/tmp/*; \
+    : > /archlinux/rootfs/etc/machine-id; \
     rm -f \
-      /archlinux/rootfs/etc/machine-id \
       /archlinux/rootfs/var/log/pacman.log
 
 FROM scratch

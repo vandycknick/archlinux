@@ -15,9 +15,9 @@ both Arch Linux and Arch Linux ARM. It is not used as the container init system;
 the default command is Bash.
 
 The image is intentionally left unconfigured for use as a generic root
-filesystem. It does not ship `/etc/machine-id`, `/etc/locale.conf`, or
-`/etc/localtime`. VM launchers that require unattended first boot should supply
-that policy at launch time.
+filesystem. It ships an empty `/etc/machine-id` and does not ship
+`/etc/locale.conf` or `/etc/localtime`. VM launchers that require unattended
+first boot should supply that policy at launch time.
 
 ## Development Shell
 
